@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IoT Home Security System — Raspberry Pi Simulation</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap');
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0b0e17;--surface:#10151f;--surface2:#161d2c;--border:#1f2d42;
+  --green:#22c55e;--green-dim:#14532d;--green-glow:rgba(34,197,94,0.4);
+  --yellow:#eab308;--yellow-dim:#713f12;--yellow-glow:rgba(234,179,8,0.4);
+  --red:#ef4444;--red-dim:#7f1d1d;--red-glow:rgba(239,68,68,0.4);
+  --blue:#3b82f6;--amber:#f59e0b;--purple:#a855f7;
+  --text:#e2e8f0;--muted:#475569;--mono:'JetBrains Mono',monospace;
+  --rpi-pcb:#1e5c1a;--rpi-dark:#133a10;
+}
+body{background:var(--bg);color:var(--text);font-family:var(--mono);min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:16px 12px;}
+/* ── Header ── */
+.header{width:100%;max-width:1100px;margin-bottom:12px;text-align:center;}
+.header h1{font-size:14px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:.12em;margin-bottom:3px;}
+.header p{font-size:10.5px;color:var(--muted);}
+/* ── Sim container ── */
+.sim{width:100%;max-width:1100px;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden;}
+/* ── Toolbar ── */
+.tb{display:flex;align-items:center;gap:8px;padding:8px 14px;background:var(--surface2);border-bottom:1px solid var(--border);}
+.tb-dots{display:flex;gap:5px;}
+.td{width:10px;height:10px;border-radius:50%;}
+.td-r{background:#ef4444;}.td-y{background:#f59e0b;}.td-g{background:#22c55e;}
+.tb-title{font-size:10.5px;color:var(--muted);flex:1;text-align:center;}
+.tb-badge{font-size:9px;color:#60a5fa;background:#0f1f3a;padding:2px 8px;border-radius:4px;border:1px solid #1e3a6a;}
+.run-btn{padding:4px 14px;border-radius:5px;border:1px solid var(--border);background:#0d2215;color:var(--green);font-family:var(--mono);font-size:10px;cursor:pointer;transition:all .2s;letter-spacing:.05em;}
+.run-btn:hover{background:#112c1e;}
+.run-btn.running{background:#1f0d0d;color:var(--red);border-color:#3a1515;}
+/* ── Body layout ── */
+.body{display:flex;}
+/* ── Circuit area ── */
+.circuit-wrap{flex:1;min-width:0;background:#080b12;position:relative;}
+/* ── Right panel ── */
+.rpanel{width:270px;flex-shrink:0;border-left:1px solid var(--border);display:flex;flex-direction:column;background:var(--surface);}
+.ps{padding:11px 13px;border-bottom:1px solid var(--border);}
+.ps h3{font-size:9px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin-bottom:9px;}
+/* ── LED panel ── */
+.led-row{display:flex;align-items:center;gap:9px;margin-bottom:7px;}
+.led-bulb{position:relative;width:20px;height:20px;border-radius:50%;flex-shrink:0;transition:all .35s;}
+.led-bulb::after{content:'';position:absolute;top:3px;left:3px;width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.25);}
+.lb-g{background:#0d2a10;border:2px solid #1a5a1a;box-shadow:none;}
+.lb-g.on{background:var(--green);border-color:#4ade80;box-shadow:0 0 12px 4px var(--green-glow);}
+.lb-y{background:#1f1a00;border:2px solid #5a4a00;box-shadow:none;}
+.lb-y.on{background:var(--yellow);border-color:#fde047;box-shadow:0 0 12px 4px var(--yellow-glow);}
+.lb-r{background:#2a0d0d;border:2px solid #5a1a1a;box-shadow:none;}
+.lb-r.on{background:var(--red);border-color:#f87171;box-shadow:0 0 12px 4px var(--red-glow);}
+.led-info{font-size:10px;}
+.led-info b{display:block;font-size:10.5px;color:var(--text);}
+.led-info span{color:var(--muted);font-size:9px;}
+/* ── Camera feed ── */
+.cam-feed{width:100%;aspect-ratio:16/9;background:#04060c;border-radius:4px;border:1px solid var(--border);position:relative;overflow:hidden;margin-bottom:8px;}
+.cam-idle{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px;}
+.cam-idle-icon{font-size:24px;opacity:.2;}
+.cam-idle-txt{font-size:9px;color:var(--muted);}
+.cam-rec{position:absolute;top:4px;right:6px;display:none;align-items:center;gap:4px;font-size:8px;color:var(--red);}
+.rec-dot{width:5px;height:5px;border-radius:50%;background:var(--red);animation:blink 1s infinite;}
+.cam-ts{position:absolute;bottom:3px;left:4px;font-size:7.5px;color:rgba(255,255,255,.45);}
+.cam-fps{position:absolute;bottom:3px;right:4px;font-size:7.5px;color:rgba(255,255,255,.3);}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.15}}
+/* ── Phase display ── */
+.phase-bar{padding:7px 10px;border-radius:4px;background:#0a0e18;border:1px solid var(--border);margin-bottom:7px;font-size:9.5px;}
+.phase-name{color:#60a5fa;font-weight:600;margin-bottom:2px;}
+.phase-desc{color:var(--muted);font-size:8.5px;line-height:1.5;}
+/* ── Status grid ── */
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px 6px;}
+.stat-row{display:flex;justify-content:space-between;font-size:9px;padding:2px 0;border-bottom:1px solid #111a2a;}
+.sk{color:var(--muted);}
+.sv{color:var(--text);}
+.sv.ok{color:var(--green);}.sv.warn{color:var(--amber);}.sv.err{color:var(--red);}.sv.info{color:var(--blue);}
+/* ── Scan buttons ── */
+.scan-btn{width:100%;padding:6px;border-radius:4px;border:1px solid var(--border);background:#0d1117;color:var(--text);font-family:var(--mono);font-size:9.5px;cursor:pointer;transition:all .2s;margin-bottom:5px;letter-spacing:.02em;}
+.scan-btn:disabled{opacity:.3;cursor:not-allowed;}
+.scan-btn.known{border-color:#1a5a2a;color:var(--green);background:#090f0b;}
+.scan-btn.known:hover:not(:disabled){background:#0d1f14;}
+.scan-btn.unknown{border-color:#5a1a1a;color:var(--red);background:#0f0909;}
+.scan-btn.unknown:hover:not(:disabled){background:#1a0d0d;}
+/* ── Serial log ── */
+.log-wrap{flex:1;overflow-y:auto;padding:8px 12px;min-height:130px;max-height:220px;background:#06080f;}
+.log-wrap::-webkit-scrollbar{width:3px;}
+.log-wrap::-webkit-scrollbar-track{background:#06080f;}
+.log-wrap::-webkit-scrollbar-thumb{background:#1f2d42;border-radius:2px;}
+.le{font-size:9px;line-height:1.75;color:var(--muted);}
+.le.ok{color:#4ade80;}.le.err{color:#f87171;}.le.warn{color:#fbbf24;}.le.info{color:#60a5fa;}.le.dim{color:#1e3a5a;}
+.lts{color:#1f3050;margin-right:4px;}
+/* ── Info bar ── */
+.info-bar{padding:8px 14px;background:var(--surface2);border-top:1px solid var(--border);font-size:9.5px;color:var(--muted);min-height:42px;line-height:1.7;}
+.info-bar b{color:var(--text);}
+.pb{display:inline-block;padding:1px 5px;border-radius:3px;font-size:7.5px;font-weight:600;margin-left:2px;}
+.pb-r{background:#3f0f0f;color:#fca5a5;}
+.pb-b{background:#0f1f3f;color:#93c5fd;}
+.pb-g{background:#0f2f0f;color:#86efac;}
+.pb-o{background:#3f1f0f;color:#fdba74;}
+.pb-y{background:#2f1f00;color:#fde68a;}
+.pb-p{background:#1f0f3f;color:#c4b5fd;}
+.pb-k{background:#1a1a1a;color:#9ca3af;}
+/* ── Alert flash ── */
+@keyframes flashBg{0%{background:rgba(239,68,68,.18)}100%{background:transparent}}
+.alert-flash{animation:flashBg .6s ease-out;}
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>IoT Home Security System — Circuit Simulation</h1>
+  <p>Raspberry Pi 4B · Pi Camera · VL53L0X LIDAR · Breadboard · LEDs &nbsp;|&nbsp; Academy of Technology, Hooghly &nbsp;|&nbsp; B.Tech EE Final Year Project</p>
+</div>
+
+<div class="sim" id="mainSim">
+  <!-- Toolbar -->
+  <div class="tb">
+    <div class="tb-dots"><div class="td td-r"></div><div class="td td-y"></div><div class="td td-g"></div></div>
+    <div class="tb-title">security_system.py — Wokwi Simulator &nbsp;·&nbsp; Raspberry Pi OS</div>
+    <div class="tb-badge" id="phaseChip">IDLE</div>
+    <button class="run-btn" id="runBtn" onclick="toggleSim()">▶ Run</button>
+  </div>
+
+  <div class="body">
+    <!-- ═══════════════ CIRCUIT SVG ═══════════════ -->
+    <div class="circuit-wrap">
+    <svg id="svg" viewBox="0 0 760 590" width="100%" xmlns="http://www.w3.org/2000/svg" style="display:block;">
+      <defs>
+        <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <circle cx="10" cy="10" r=".7" fill="#111827"/>
+        </pattern>
+        <filter id="fg"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        <filter id="fy"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        <filter id="fr"><feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        <filter id="fa"><feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        <linearGradient id="rpiG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#235c1e"/><stop offset="100%" stop-color="#143a10"/></linearGradient>
+        <linearGradient id="bbG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#d6cb8e"/><stop offset="100%" stop-color="#c4b870"/></linearGradient>
+        <linearGradient id="camG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1a3a5c"/><stop offset="100%" stop-color="#0e2238"/></linearGradient>
+        <linearGradient id="chipG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2a2a2a"/><stop offset="100%" stop-color="#0e0e0e"/></linearGradient>
+        <linearGradient id="psuG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1e1e30"/><stop offset="100%" stop-color="#101020"/></linearGradient>
+      </defs>
+
+      <!-- Background -->
+      <rect width="760" height="590" fill="url(#grid)"/>
+      <rect width="760" height="590" fill="rgba(6,8,16,.6)"/>
+
+      <!-- ══════════════ WIRES ══════════════ -->
+      <!-- 5V PSU → RPi -->
+      <polyline points="68,480 68,340 202,340" fill="none" stroke="#dc2626" stroke-width="2" stroke-linecap="round"/>
+      <text x="74" y="430" font-size="7" fill="#7f1d1d" font-family="'JetBrains Mono',monospace" transform="rotate(-90,74,430)">5V · 3A</text>
+      <!-- GND PSU → RPi -->
+      <polyline points="78,480 78,350 202,350" fill="none" stroke="#334155" stroke-width="2" stroke-linecap="round"/>
+
+      <!-- I2C SDA: RPi → LIDAR -->
+      <polyline points="202,370 148,370 148,225 295,225" fill="none" stroke="#f97316" stroke-width="1.5" stroke-dasharray="6,3" stroke-linecap="round"/>
+      <!-- I2C SCL: RPi → LIDAR -->
+      <polyline points="202,382 140,382 140,237 295,237" fill="none" stroke="#eab308" stroke-width="1.5" stroke-dasharray="6,3" stroke-linecap="round"/>
+      <!-- 3V3 RPi → LIDAR -->
+      <polyline points="202,358 155,358 155,213 295,213" fill="none" stroke="#dc2626" stroke-width="1.3" stroke-linecap="round"/>
+      <!-- GND RPi → LIDAR -->
+      <polyline points="202,394 133,394 133,249 295,249" fill="none" stroke="#334155" stroke-width="1.3" stroke-linecap="round"/>
+
+      <!-- CSI ribbon: RPi → Pi Camera (above) -->
+      <polyline points="375,282 375,218 450,218 450,180 480,180" fill="none" stroke="#a855f7" stroke-width="2.5" stroke-linecap="round" opacity=".9"/>
+      <text x="390" y="214" font-size="7" fill="#7c3aed" font-family="'JetBrains Mono',monospace">CSI ribbon</text>
+
+      <!-- GPIO17 → Green LED -->
+      <polyline points="202,406 160,406 160,520 390,520" fill="none" stroke="#16a34a" stroke-width="1.5" stroke-linecap="round"/>
+      <!-- GPIO23 → Yellow LED -->
+      <polyline points="202,418 163,418 163,532 435,532" fill="none" stroke="#ca8a04" stroke-width="1.5" stroke-linecap="round"/>
+      <!-- GPIO27 → Red LED -->
+      <polyline points="202,430 166,430 166,544 480,544" fill="none" stroke="#b91c1c" stroke-width="1.5" stroke-linecap="round"/>
+
+      <!-- GND rail BB ← RPi -->
+      <polyline points="202,350 178,350 178,560 330,560" fill="none" stroke="#334155" stroke-width="1.3" opacity=".7" stroke-linecap="round"/>
+      <!-- 3V3 rail BB ← RPi -->
+      <polyline points="202,340 174,340 174,508 330,508" fill="none" stroke="#dc2626" stroke-width="1.3" opacity=".7" stroke-linecap="round"/>
+
+      <!-- Wire label I2C -->
+      <text x="141" y="310" font-size="7" fill="#f97316" font-family="'JetBrains Mono',monospace" transform="rotate(-90,141,310)">SDA</text>
+      <text x="131" y="310" font-size="7" fill="#eab308" font-family="'JetBrains Mono',monospace" transform="rotate(-90,131,310)">SCL</text>
+
+      <!-- Wi-Fi dash line RPi → cloud -->
+      <line x1="562" y1="360" x2="640" y2="400" stroke="#1e3a5f" stroke-width="1" stroke-dasharray="5,4"/>
+      <text x="580" y="385" font-size="7" fill="#1e3a5f" font-family="'JetBrains Mono',monospace" transform="rotate(30,580,385)">Wi-Fi · MQTT</text>
+
+      <!-- ══════════════ RASPBERRY PI 4B ══════════════ -->
+      <g id="g-rpi" onclick="showInfo('rpi')" style="cursor:pointer;">
+        <rect x="202" y="282" width="360" height="200" rx="9" fill="url(#rpiG)" stroke="#4caf50" stroke-width="1.5"/>
+        <rect x="205" y="285" width="354" height="194" rx="7" fill="#182e14" opacity=".45"/>
+        <!-- Mounting holes -->
+        <circle cx="213" cy="293" r="4.5" fill="#0a180a" stroke="#3a6a34" stroke-width=".6"/>
+        <circle cx="551" cy="293" r="4.5" fill="#0a180a" stroke="#3a6a34" stroke-width=".6"/>
+        <circle cx="213" cy="471" r="4.5" fill="#0a180a" stroke="#3a6a34" stroke-width=".6"/>
+        <circle cx="551" cy="471" r="4.5" fill="#0a180a" stroke="#3a6a34" stroke-width=".6"/>
+        <!-- Board labels -->
+        <text x="382" y="302" text-anchor="middle" font-size="12" font-weight="700" fill="#7dd87a" font-family="'JetBrains Mono',monospace">Raspberry Pi 4 Model B</text>
+        <text x="382" y="314" text-anchor="middle" font-size="8" fill="#4a7a44" font-family="'JetBrains Mono',monospace">Broadcom BCM2711 · 4GB RAM · Raspberry Pi OS</text>
+
+        <!-- CPU -->
+        <rect x="278" y="328" width="60" height="60" rx="2.5" fill="url(#chipG)" stroke="#555" stroke-width=".8"/>
+        <rect x="280" y="330" width="56" height="56" rx="2" fill="#181818"/>
+        <g fill="#888">
+          <rect x="276" y="335" width="2" height="4" rx=".4"/><rect x="276" y="345" width="2" height="4" rx=".4"/>
+          <rect x="276" y="355" width="2" height="4" rx=".4"/><rect x="276" y="365" width="2" height="4" rx=".4"/>
+          <rect x="338" y="335" width="2" height="4" rx=".4"/><rect x="338" y="345" width="2" height="4" rx=".4"/>
+          <rect x="338" y="355" width="2" height="4" rx=".4"/><rect x="338" y="365" width="2" height="4" rx=".4"/>
+          <rect x="283" y="326" width="5" height="2" rx=".4"/><rect x="292" y="326" width="5" height="2" rx=".4"/>
+          <rect x="301" y="326" width="5" height="2" rx=".4"/><rect x="310" y="326" width="5" height="2" rx=".4"/>
+          <rect x="283" y="388" width="5" height="2" rx=".4"/><rect x="292" y="388" width="5" height="2" rx=".4"/>
+          <rect x="301" y="388" width="5" height="2" rx=".4"/><rect x="310" y="388" width="5" height="2" rx=".4"/>
+        </g>
+        <text x="308" y="352" text-anchor="middle" font-size="9" fill="#bbb" font-family="'JetBrains Mono',monospace">BCM</text>
+        <text x="308" y="363" text-anchor="middle" font-size="8" fill="#888" font-family="'JetBrains Mono',monospace">2711</text>
+        <text x="308" y="374" text-anchor="middle" font-size="7" fill="#555" font-family="'JetBrains Mono',monospace">Cortex-A72</text>
+        <text x="308" y="383" text-anchor="middle" font-size="6.5" fill="#444" font-family="'JetBrains Mono',monospace">1.5 GHz</text>
+
+        <!-- RAM -->
+        <rect x="353" y="328" width="52" height="30" rx="2" fill="url(#chipG)" stroke="#444" stroke-width=".6"/>
+        <text x="379" y="341" text-anchor="middle" font-size="8" fill="#888" font-family="'JetBrains Mono',monospace">LPDDR4</text>
+        <text x="379" y="351" text-anchor="middle" font-size="7.5" fill="#555" font-family="'JetBrains Mono',monospace">4 GB RAM</text>
+
+        <!-- Wi-Fi -->
+        <rect x="353" y="364" width="52" height="28" rx="2" fill="#0a1f38" stroke="#1a3a60" stroke-width=".6"/>
+        <text x="379" y="376" text-anchor="middle" font-size="7.5" fill="#3a6a9a" font-family="'JetBrains Mono',monospace">Wi-Fi</text>
+        <text x="379" y="386" text-anchor="middle" font-size="7" fill="#264a6a" font-family="'JetBrains Mono',monospace">802.11ac+BT</text>
+
+        <!-- USB ports -->
+        <rect x="562" y="295" width="18" height="26" rx="2" fill="#0e0e0e" stroke="#3a3a3a" stroke-width=".8"/>
+        <rect x="562" y="325" width="18" height="26" rx="2" fill="#0e0e0e" stroke="#3a3a3a" stroke-width=".8"/>
+        <rect x="564" y="297" width="14" height="22" rx="1" fill="#08081a" opacity=".7"/>
+        <rect x="564" y="327" width="14" height="22" rx="1" fill="#08081a" opacity=".7"/>
+        <text x="561" y="310" font-size="7" fill="#3a3a4a" text-anchor="end" font-family="'JetBrains Mono',monospace">USB3</text>
+        <text x="561" y="340" font-size="7" fill="#3a3a4a" text-anchor="end" font-family="'JetBrains Mono',monospace">USB3</text>
+
+        <rect x="562" y="355" width="18" height="22" rx="2" fill="#0e0e0e" stroke="#3a3a3a" stroke-width=".8"/>
+        <rect x="562" y="381" width="18" height="22" rx="2" fill="#0e0e0e" stroke="#3a3a3a" stroke-width=".8"/>
+        <text x="561" y="368" font-size="7" fill="#3a3a4a" text-anchor="end" font-family="'JetBrains Mono',monospace">USB2</text>
+        <text x="561" y="394" font-size="7" fill="#3a3a4a" text-anchor="end" font-family="'JetBrains Mono',monospace">USB2</text>
+
+        <!-- Ethernet -->
+        <rect x="562" y="407" width="22" height="18" rx="2" fill="#0e0e0e" stroke="#3a3a3a" stroke-width=".8"/>
+        <text x="561" y="418" font-size="7" fill="#3a3a4a" text-anchor="end" font-family="'JetBrains Mono',monospace">ETH</text>
+        <circle cx="566" cy="411" r="1.8" fill="#14532d" id="ethG"/>
+        <circle cx="566" cy="419" r="1.8" fill="#713f12" id="ethY"/>
+
+        <!-- HDMI -->
+        <rect x="562" y="430" width="15" height="10" rx="1.5" fill="#0e0e0e" stroke="#444" stroke-width=".6"/>
+        <rect x="562" y="444" width="15" height="10" rx="1.5" fill="#0e0e0e" stroke="#444" stroke-width=".6"/>
+        <text x="561" y="437" font-size="6.5" fill="#3a3a4a" text-anchor="end" font-family="'JetBrains Mono',monospace">HDMI</text>
+
+        <!-- USB-C power -->
+        <rect x="562" y="458" width="16" height="10" rx="3" fill="#0e0e0e" stroke="#dc2626" stroke-width=".8"/>
+        <text x="561" y="466" font-size="6.5" fill="#7f1d1d" text-anchor="end" font-family="'JetBrains Mono',monospace">5V</text>
+
+        <!-- microSD -->
+        <rect x="295" y="477" width="52" height="9" rx="2" fill="#c8a000" stroke="#997700" stroke-width=".6"/>
+        <rect x="297" y="478" width="48" height="7" rx="1" fill="#a88000" opacity=".6"/>
+        <text x="321" y="484" text-anchor="middle" font-size="7" fill="#0f1a0a" font-weight="700" font-family="'JetBrains Mono',monospace">microSD 32GB</text>
+
+        <!-- CSI connector -->
+        <rect x="440" y="477" width="35" height="8" rx="1.5" fill="#111" stroke="#555" stroke-width=".6"/>
+        <text x="457" y="483" text-anchor="middle" font-size="7" fill="#5a5a7a" font-family="'JetBrains Mono',monospace">CSI camera</text>
+
+        <!-- GPIO Header -->
+        <rect x="202" y="335" width="10" height="150" fill="#0c1a0a" rx="1"/>
+        <g fill="#c8a000">
+          <rect x="203" y="338" width="8" height="5" rx=".5"/><rect x="203" y="348" width="8" height="5" rx=".5"/>
+          <rect x="203" y="358" width="8" height="5" rx=".5"/><rect x="203" y="368" width="8" height="5" rx=".5"/>
+          <rect x="203" y="378" width="8" height="5" rx=".5"/><rect x="203" y="388" width="8" height="5" rx=".5"/>
+          <rect x="203" y="398" width="8" height="5" rx=".5"/><rect x="203" y="408" width="8" height="5" rx=".5"/>
+          <rect x="203" y="418" width="8" height="5" rx=".5"/><rect x="203" y="428" width="8" height="5" rx=".5"/>
+          <rect x="203" y="438" width="8" height="5" rx=".5"/>
+        </g>
+        <g fill="#334155">
+          <rect x="203" y="343" width="8" height="4" rx=".5"/>
+          <rect x="203" y="383" width="8" height="4" rx=".5"/>
+          <rect x="203" y="393" width="8" height="4" rx=".5"/>
+        </g>
+        <g font-size="7" fill="#5a9a54" font-family="'JetBrains Mono',monospace">
+          <text x="215" y="342">3V3</text>
+          <text x="215" y="352">5V</text>
+          <text x="215" y="362">GPIO2 (SDA)</text>
+          <text x="215" y="372">GPIO3 (SCL)</text>
+          <text x="215" y="382">GPIO4</text>
+          <text x="215" y="392">GND</text>
+          <text x="215" y="402">GND</text>
+          <text x="215" y="412" fill="#86efac">GPIO17 → GreenLED</text>
+          <text x="215" y="422" fill="#fde68a">GPIO23 → YellowLED</text>
+          <text x="215" y="432" fill="#fca5a5">GPIO27 → RedLED</text>
+          <text x="215" y="442">GPIO4 (misc)</text>
+        </g>
+      </g>
+
+      <!-- ══════════════ VL53L0X LIDAR ══════════════ -->
+      <g id="g-lidar" onclick="showInfo('lidar')" style="cursor:pointer;">
+        <rect x="295" y="195" width="115" height="65" rx="5" fill="#12122a" stroke="#3b3b7a" stroke-width="1.3"/>
+        <rect x="298" y="198" width="109" height="59" rx="4" fill="#0a0a1e"/>
+        <text x="352" y="212" text-anchor="middle" font-size="9.5" font-weight="700" fill="#8888ff" font-family="'JetBrains Mono',monospace">VL53L0X</text>
+        <text x="352" y="223" text-anchor="middle" font-size="7.5" fill="#5555aa" font-family="'JetBrains Mono',monospace">TOF LIDAR · I²C · 0x29</text>
+
+        <circle cx="330" cy="244" r="6" fill="#080818" stroke="#2a2a5a" stroke-width="1.2"/>
+        <circle cx="330" cy="244" r="3.5" fill="#060612"/>
+        <circle cx="330" cy="244" r="1.5" fill="#330066" id="lidarLaser"/>
+        <text x="330" y="258" text-anchor="middle" font-size="6.5" fill="#33336a" font-family="'JetBrains Mono',monospace">LASER TX</text>
+
+        <circle cx="360" cy="244" r="6" fill="#080818" stroke="#2a2a5a" stroke-width="1.2"/>
+        <circle cx="360" cy="244" r="3.5" fill="#060612"/>
+        <text x="360" y="258" text-anchor="middle" font-size="6.5" fill="#33336a" font-family="'JetBrains Mono',monospace">PHOTO RX</text>
+
+        <line x1="330" y1="250" x2="330" y2="282" stroke="#6600cc" stroke-width="1" stroke-dasharray="3,5" opacity=".3" id="laserRay"/>
+
+        <g fill="#c8a000">
+          <rect x="305" y="258" width="7" height="4" rx=".4"/><rect x="317" y="258" width="7" height="4" rx=".4"/>
+          <rect x="329" y="258" width="7" height="4" rx=".4"/><rect x="341" y="258" width="7" height="4" rx=".4"/>
+        </g>
+        <g font-size="6" fill="#5a5a7a" font-family="'JetBrains Mono',monospace" text-anchor="middle">
+          <text x="308" y="270">VCC</text><text x="320" y="270">GND</text>
+          <text x="332" y="270">SDA</text><text x="344" y="270">SCL</text>
+        </g>
+      </g>
+
+      <!-- ══════════════ PI CAMERA MODULE V2 ══════════════ -->
+      <g id="g-cam" onclick="showInfo('cam')" style="cursor:pointer;">
+        <rect x="480" y="135" width="130" height="90" rx="5" fill="#1a1530" stroke="#4a3a7a" stroke-width="1.3"/>
+        <rect x="483" y="138" width="124" height="84" rx="4" fill="#120f22"/>
+        <text x="545" y="152" text-anchor="middle" font-size="9.5" font-weight="700" fill="#a888ff" font-family="'JetBrains Mono',monospace">Pi Camera v2</text>
+        <text x="545" y="163" text-anchor="middle" font-size="7.5" fill="#6a5a9a" font-family="'JetBrains Mono',monospace">IMX219 · 8MP · 30fps</text>
+
+        <circle cx="525" cy="195" r="24" fill="#060606" stroke="#222" stroke-width="1.5"/>
+        <circle cx="525" cy="195" r="18" fill="#040404" stroke="#181818" stroke-width=".8"/>
+        <circle cx="525" cy="195" r="12" fill="#070712"/>
+        <circle cx="525" cy="195" r="7" fill="#09091a"/>
+        <ellipse cx="520" cy="190" rx="3.5" ry="2.5" fill="rgba(100,140,220,.12)" transform="rotate(-20,520,190)"/>
+        <circle cx="530" cy="199" r="1.8" fill="rgba(200,220,255,.07)"/>
+        <circle cx="519" cy="188" r="1.2" fill="rgba(220,230,255,.18)"/>
+
+        <rect x="555" y="172" width="44" height="32" rx="2" fill="url(#chipG)" stroke="#333" stroke-width=".6"/>
+        <text x="577" y="185" text-anchor="middle" font-size="7.5" fill="#888" font-family="'JetBrains Mono',monospace">IMX219</text>
+        <text x="577" y="195" text-anchor="middle" font-size="6.5" fill="#555" font-family="'JetBrains Mono',monospace">Sony 8MP</text>
+        <text x="577" y="200" text-anchor="middle" font-size="6" fill="#333" font-family="'JetBrains Mono',monospace">1/4" CMOS</text>
+
+        <rect x="530" y="220" width="30" height="7" rx="1.5" fill="#111" stroke="#555" stroke-width=".6"/>
+        <text x="545" y="227" text-anchor="middle" font-size="6.5" fill="#4a4a6a" font-family="'JetBrains Mono',monospace">CSI-2 ribbon</text>
+      </g>
+
+      <!-- ══════════════ BREADBOARD ══════════════ -->
+      <g id="g-bb" onclick="showInfo('bb')" style="cursor:pointer;">
+        <rect x="330" y="498" width="310" height="80" rx="5" fill="url(#bbG)" stroke="#a89050" stroke-width="1.2"/>
+        <rect x="333" y="500" width="304" height="11" rx="2" fill="#bfad62" opacity=".5"/>
+        <text x="485" y="509" text-anchor="middle" font-size="8.5" font-weight="700" fill="#3a2e08" font-family="'JetBrains Mono',monospace">Breadboard — 400 tie-points</text>
+
+        <rect x="333" y="513" width="304" height="7" rx="1" fill="#ffbbbb" opacity=".85"/>
+        <rect x="333" y="523" width="304" height="7" rx="1" fill="#bbbbff" opacity=".85"/>
+        <text x="337" y="519" font-size="7.5" fill="#cc1111" font-family="'JetBrains Mono',monospace">+</text>
+        <text x="337" y="529" font-size="7.5" fill="#1111cc" font-family="'JetBrains Mono',monospace">−</text>
+
+        <g fill="#cc1111" opacity=".55">
+          <circle cx="350" cy="517" r="2"/><circle cx="364" cy="517" r="2"/><circle cx="378" cy="517" r="2"/>
+          <circle cx="392" cy="517" r="2"/><circle cx="406" cy="517" r="2"/><circle cx="420" cy="517" r="2"/>
+          <circle cx="434" cy="517" r="2"/><circle cx="448" cy="517" r="2"/><circle cx="462" cy="517" r="2"/>
+          <circle cx="476" cy="517" r="2"/><circle cx="490" cy="517" r="2"/><circle cx="504" cy="517" r="2"/>
+          <circle cx="518" cy="517" r="2"/><circle cx="532" cy="517" r="2"/><circle cx="546" cy="517" r="2"/>
+          <circle cx="560" cy="517" r="2"/><circle cx="574" cy="517" r="2"/><circle cx="588" cy="517" r="2"/>
+          <circle cx="602" cy="517" r="2"/><circle cx="616" cy="517" r="2"/>
+        </g>
+        <g fill="#1111cc" opacity=".55">
+          <circle cx="350" cy="527" r="2"/><circle cx="364" cy="527" r="2"/><circle cx="378" cy="527" r="2"/>
+          <circle cx="392" cy="527" r="2"/><circle cx="406" cy="527" r="2"/><circle cx="420" cy="527" r="2"/>
+          <circle cx="434" cy="527" r="2"/><circle cx="448" cy="527" r="2"/><circle cx="462" cy="527" r="2"/>
+          <circle cx="476" cy="527" r="2"/><circle cx="490" cy="527" r="2"/><circle cx="504" cy="527" r="2"/>
+          <circle cx="518" cy="527" r="2"/><circle cx="532" cy="527" r="2"/><circle cx="546" cy="527" r="2"/>
+          <circle cx="560" cy="527" r="2"/><circle cx="574" cy="527" r="2"/><circle cx="588" cy="527" r="2"/>
+          <circle cx="602" cy="527" r="2"/><circle cx="616" cy="527" r="2"/>
+        </g>
+
+        <rect x="333" y="533" width="304" height="2" rx="1" fill="#9a8840" opacity=".5"/>
+
+        <g fill="#8a7030" opacity=".65">
+          <circle cx="350" cy="542" r="2.2"/><circle cx="364" cy="542" r="2.2"/><circle cx="378" cy="542" r="2.2"/>
+          <circle cx="392" cy="542" r="2.2"/><circle cx="406" cy="542" r="2.2"/><circle cx="420" cy="542" r="2.2"/>
+          <circle cx="434" cy="542" r="2.2"/><circle cx="448" cy="542" r="2.2"/><circle cx="462" cy="542" r="2.2"/>
+          <circle cx="476" cy="542" r="2.2"/><circle cx="490" cy="542" r="2.2"/>
+          <circle cx="350" cy="555" r="2.2"/><circle cx="364" cy="555" r="2.2"/><circle cx="378" cy="555" r="2.2"/>
+          <circle cx="392" cy="555" r="2.2"/><circle cx="406" cy="555" r="2.2"/><circle cx="420" cy="555" r="2.2"/>
+          <circle cx="434" cy="555" r="2.2"/><circle cx="448" cy="555" r="2.2"/><circle cx="462" cy="555" r="2.2"/>
+          <circle cx="476" cy="555" r="2.2"/>
+          <circle cx="350" cy="568" r="2.2"/><circle cx="364" cy="568" r="2.2"/><circle cx="378" cy="568" r="2.2"/>
+          <circle cx="392" cy="568" r="2.2"/>
+        </g>
+        <g font-size="6.5" fill="#5a4a18" font-family="'JetBrains Mono',monospace">
+          <text x="336" y="544">a</text><text x="336" y="557">b</text><text x="336" y="570">c</text>
+        </g>
+
+        <!-- GREEN LED -->
+        <rect x="387" y="514" width="10" height="18" rx="2.5" fill="#0d2a0d" stroke="#1a5a1a" stroke-width="1" id="svgGreenBody"/>
+        <ellipse cx="392" cy="514" rx="5" ry="4" fill="#0d2a0d" stroke="#1a5a1a" stroke-width="1" id="svgGreenDome"/>
+        <line x1="390" y1="532" x2="390" y2="545" stroke="#bbb" stroke-width="1.2"/>
+        <line x1="394" y1="532" x2="394" y2="545" stroke="#bbb" stroke-width="1.2"/>
+        <rect x="386" y="546" width="14" height="7" rx="2.5" fill="#d4a020" stroke="#a07010" stroke-width=".6"/>
+        <rect x="390" y="547" width="6" height="5" rx="1" fill="#c04000" opacity=".85"/>
+        <line x1="392" y1="553" x2="392" y2="558" stroke="#bbb" stroke-width="1"/>
+        <text x="392" y="572" text-anchor="middle" font-size="7" fill="#22a020" font-family="'JetBrains Mono',monospace">GREEN</text>
+        <text x="392" y="580" text-anchor="middle" font-size="6" fill="#3a5a3a" font-family="'JetBrains Mono',monospace">GPIO17</text>
+
+        <!-- YELLOW LED -->
+        <rect x="433" y="514" width="10" height="18" rx="2.5" fill="#2a1f00" stroke="#5a4a00" stroke-width="1" id="svgYellowBody"/>
+        <ellipse cx="438" cy="514" rx="5" ry="4" fill="#2a1f00" stroke="#5a4a00" stroke-width="1" id="svgYellowDome"/>
+        <line x1="436" y1="532" x2="436" y2="545" stroke="#bbb" stroke-width="1.2"/>
+        <line x1="440" y1="532" x2="440" y2="545" stroke="#bbb" stroke-width="1.2"/>
+        <rect x="432" y="546" width="14" height="7" rx="2.5" fill="#d4a020" stroke="#a07010" stroke-width=".6"/>
+        <rect x="436" y="547" width="6" height="5" rx="1" fill="#c08000" opacity=".85"/>
+        <line x1="438" y1="553" x2="438" y2="558" stroke="#bbb" stroke-width="1"/>
+        <text x="438" y="572" text-anchor="middle" font-size="7" fill="#b08000" font-family="'JetBrains Mono',monospace">YELLOW</text>
+        <text x="438" y="580" text-anchor="middle" font-size="6" fill="#5a4a20" font-family="'JetBrains Mono',monospace">GPIO23</text>
+
+        <!-- RED LED -->
+        <rect x="477" y="514" width="10" height="18" rx="2.5" fill="#2a0a0a" stroke="#5a1a1a" stroke-width="1" id="svgRedBody"/>
+        <ellipse cx="482" cy="514" rx="5" ry="4" fill="#2a0a0a" stroke="#5a1a1a" stroke-width="1" id="svgRedDome"/>
+        <line x1="480" y1="532" x2="480" y2="545" stroke="#bbb" stroke-width="1.2"/>
+        <line x1="484" y1="532" x2="484" y2="545" stroke="#bbb" stroke-width="1.2"/>
+        <rect x="476" y="546" width="14" height="7" rx="2.5" fill="#d4a020" stroke="#a07010" stroke-width=".6"/>
+        <rect x="480" y="547" width="6" height="5" rx="1" fill="#c00000" opacity=".85"/>
+        <line x1="482" y1="553" x2="482" y2="558" stroke="#bbb" stroke-width="1"/>
+        <text x="482" y="572" text-anchor="middle" font-size="7" fill="#b02020" font-family="'JetBrains Mono',monospace">RED</text>
+        <text x="482" y="580" text-anchor="middle" font-size="6" fill="#5a2a2a" font-family="'JetBrains Mono',monospace">GPIO27</text>
+
+        <line x1="392" y1="513" x2="392" y2="508" stroke="#16a34a" stroke-width="1.5"/>
+        <line x1="438" y1="513" x2="438" y2="508" stroke="#ca8a04" stroke-width="1.5"/>
+        <line x1="482" y1="513" x2="482" y2="508" stroke="#b91c1c" stroke-width="1.5"/>
+
+        <text x="340" y="494" font-size="7.5" fill="#4a4a2a" font-family="'JetBrains Mono',monospace">Jumper Wires (Male-Female)</text>
+      </g>
+
+      <!-- ══════════════ POWER SUPPLY ══════════════ -->
+      <g id="g-psu" onclick="showInfo('psu')" style="cursor:pointer;">
+        <rect x="50" y="480" width="95" height="62" rx="5" fill="url(#psuG)" stroke="#3a3a5a" stroke-width="1.2"/>
+        <rect x="53" y="483" width="89" height="56" rx="4" fill="#0d0d1e"/>
+        <text x="97" y="497" text-anchor="middle" font-size="8.5" font-weight="700" fill="#9a9add" font-family="'JetBrains Mono',monospace">Power Supply</text>
+        <text x="97" y="508" text-anchor="middle" font-size="7.5" fill="#4a4a9a" font-family="'JetBrains Mono',monospace">5V / 3A DC</text>
+
+        <rect x="60" y="516" width="15" height="10" rx="3.5" fill="#111" stroke="#444" stroke-width=".7"/>
+        <text x="67" y="513" text-anchor="middle" font-size="6.5" fill="#4a4a7a" font-family="'JetBrains Mono',monospace">USB-C</text>
+
+        <rect x="108" y="514" width="22" height="13" rx="2.5" fill="#b91c1c" stroke="#7f1d1d" stroke-width=".7"/>
+        <text x="119" y="523" text-anchor="middle" font-size="8" fill="#fff" font-family="'JetBrains Mono',monospace">+−</text>
+
+        <circle cx="140" cy="493" r="3.5" fill="#333" id="psuLed"/>
+        <text x="139" y="508" text-anchor="middle" font-size="6" fill="#3a3a5a" font-family="'JetBrains Mono',monospace">ON</text>
+
+        <text x="97" y="536" text-anchor="middle" font-size="7" fill="#3a3a5a" font-family="'JetBrains Mono',monospace">220V AC→5V DC</text>
+      </g>
+
+      <!-- ══════════════ IoT Cloud Box ══════════════ -->
+      <g id="g-cloud" onclick="showInfo('cloud')" style="cursor:pointer;">
+        <rect x="600" y="370" width="140" height="75" rx="5" fill="#0a1525" stroke="#1a3050" stroke-width="1.2"/>
+        <text x="670" y="385" text-anchor="middle" font-size="8.5" font-weight="700" fill="#3a7aaa" font-family="'JetBrains Mono',monospace">IoT Cloud &amp; Alert</text>
+        <text x="670" y="396" text-anchor="middle" font-size="7" fill="#1a4a6a" font-family="'JetBrains Mono',monospace">Wi-Fi · ThingSpeak</text>
+        <text x="670" y="406" text-anchor="middle" font-size="7" fill="#1a4a6a" font-family="'JetBrains Mono',monospace">Firebase · Twilio SMS</text>
+        <text x="670" y="416" text-anchor="middle" font-size="7" fill="#1a4a6a" font-family="'JetBrains Mono',monospace">Blynk App · Dashboard</text>
+
+        <text x="724" y="384" font-size="14" fill="#f59e0b" opacity="0" id="cloudAlert">⚠</text>
+        <circle cx="613" cy="379" r="3" fill="#0d2a3a" id="cloudDot"/>
+      </g>
+
+      <!-- DATA PULSE CIRCLES -->
+      <circle cx="0" cy="0" r="3.5" fill="#f97316" opacity="0" id="pI2C"/>
+      <circle cx="0" cy="0" r="3.5" fill="#a855f7" opacity="0" id="pCSI"/>
+      <circle cx="0" cy="0" r="3.5" fill="#f59e0b" opacity="0" id="pAlert"/>
+
+      <!-- LEGEND -->
+      <rect x="50" y="578" width="660" height="10" rx="2" fill="#05070e" opacity=".9"/>
+      <g font-size="7" font-family="'JetBrains Mono',monospace">
+        <text x="56" y="585" fill="#334155">Wires:</text>
+        <line x1="90" y1="583" x2="108" y2="583" stroke="#dc2626" stroke-width="1.5"/>
+        <text x="111" y="585" fill="#444">5V/3V3</text>
+        <line x1="142" y1="583" x2="160" y2="583" stroke="#334155" stroke-width="1.5"/>
+        <text x="163" y="585" fill="#444">GND</text>
+        <line x1="186" y1="583" x2="204" y2="583" stroke="#f97316" stroke-width="1.5" stroke-dasharray="4,2"/>
+        <text x="207" y="585" fill="#444">I²C SDA</text>
+        <line x1="244" y1="583" x2="262" y2="583" stroke="#eab308" stroke-width="1.5" stroke-dasharray="4,2"/>
+        <text x="265" y="585" fill="#444">I²C SCL</text>
+        <line x1="300" y1="583" x2="318" y2="583" stroke="#a855f7" stroke-width="2"/>
+        <text x="321" y="585" fill="#444">CSI Ribbon</text>
+        <line x1="370" y1="583" x2="388" y2="583" stroke="#16a34a" stroke-width="1.5"/>
+        <text x="391" y="585" fill="#4ade80">GPIO17→GreenLED</text>
+        <line x1="466" y1="583" x2="484" y2="583" stroke="#ca8a04" stroke-width="1.5"/>
+        <text x="487" y="585" fill="#fde68a">GPIO23→YellowLED</text>
+        <line x1="562" y1="583" x2="580" y2="583" stroke="#b91c1c" stroke-width="1.5"/>
+        <text x="583" y="585" fill="#f87171">GPIO27→RedLED</text>
+        <circle cx="660" cy="583" r="3" fill="#22c55e"/>
+        <text x="666" y="585" fill="#4ade80">System OK</text>
+      </g>
+    </svg>
+    </div>
+
+    <!-- ═══════════════ RIGHT PANEL ═══════════════ -->
+    <div class="rpanel">
+
+      <!-- Camera feed -->
+      <div class="ps">
+        <h3>📷 Camera Feed (Pi Camera v2)</h3>
+        <div class="cam-feed" id="camFeed">
+          <div class="cam-idle" id="camIdle">
+            <div class="cam-idle-icon">⬛</div>
+            <div class="cam-idle-txt">No signal — press Run</div>
+          </div>
+          <canvas id="camCanvas" width="236" height="133" style="display:none;width:100%;height:100%;"></canvas>
+          <div class="cam-rec" id="camRec"><div class="rec-dot"></div>REC</div>
+          <div class="cam-ts" id="camTs"></div>
+          <div class="cam-fps" id="camFps">— fps</div>
+        </div>
+        <button class="scan-btn known" id="btnKnown" onclick="triggerScan(true)" disabled>✅ Simulate: Known Face (AUTHORIZED)</button>
+        <button class="scan-btn unknown" id="btnUnknown" onclick="triggerScan(false)" disabled>⛔ Simulate: Unknown Face (INTRUDER)</button>
+      </div>
+
+      <!-- LEDs -->
+      <div class="ps">
+        <h3>💡 Breadboard LEDs (GPIO)</h3>
+        <div class="led-row">
+          <div class="led-bulb lb-g" id="sideGreen"></div>
+          <div class="led-info"><b>GREEN LED</b><span>GPIO17 · System Armed</span></div>
+        </div>
+        <div class="led-row">
+          <div class="led-bulb lb-y" id="sideYellow"></div>
+          <div class="led-info"><b>YELLOW LED</b><span>GPIO23 · Motion in Zone (1 Hz blink)</span></div>
+        </div>
+        <div class="led-row">
+          <div class="led-bulb lb-r" id="sideRed"></div>
+          <div class="led-info"><b>RED LED</b><span>GPIO27 · Human Confirmed / Alert</span></div>
+        </div>
+      </div>
+
+      <!-- Current phase -->
+      <div class="ps">
+        <h3>⚙ Pipeline Phase</h3>
+        <div class="phase-bar" id="phaseBox">
+          <div class="phase-name" id="phaseName">IDLE</div>
+          <div class="phase-desc" id="phaseDesc">System not running. Press Run to start.</div>
+        </div>
+      </div>
+
+      <!-- Status -->
+      <div class="ps">
+        <h3>📡 System Status</h3>
+        <div class="stat-grid">
+          <div class="stat-row"><span class="sk">RPi OS</span><span class="sv" id="stOS">IDLE</span></div>
+          <div class="stat-row"><span class="sk">Camera</span><span class="sv" id="stCam">OFF</span></div>
+          <div class="stat-row"><span class="sk">LIDAR</span><span class="sv" id="stLID">—</span></div>
+          <div class="stat-row"><span class="sk">Wi-Fi</span><span class="sv" id="stWF">DOWN</span></div>
+          <div class="stat-row"><span class="sk">OpenCV</span><span class="sv" id="stCV">OFF</span></div>
+          <div class="stat-row"><span class="sk">TFLite</span><span class="sv" id="stTF">OFF</span></div>
+          <div class="stat-row"><span class="sk">MQTT</span><span class="sv" id="stMQ">DISC</span></div>
+          <div class="stat-row"><span class="sk">Depth</span><span class="sv" id="stDP">—</span></div>
+          <div class="stat-row"><span class="sk">MOG2</span><span class="sv" id="stMOG">—</span></div>
+          <div class="stat-row"><span class="sk">FPS</span><span class="sv" id="stFPS">—</span></div>
+        </div>
+      </div>
+
+      <!-- Serial log -->
+      <div class="ps" style="padding-bottom:4px;border-bottom:none;">
+        <h3>🖥 Serial Monitor</h3>
+      </div>
+      <div class="log-wrap" id="logWrap">
+        <div class="le dim"><span class="lts">[--:--:--]</span> Awaiting simulation...</div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Info bar -->
+  <div class="info-bar" id="infoBar">
+    Click any component on the circuit to see its <b>pin connections</b> and wiring details.
+  </div>
+</div>
+
+<script>
+// ── State ───────────────────────────────────────────────────────────────
+let SIM = false, SCANNING = false;
+let yellowBlink = null, lidarTimer = null, ethTimer = null, pulseRAF = {};
+let frameCount = 0, camLoopId = null;
+let camState = { showFace: false, known: true };
+let fpsCount = 0, lastFpsTime = Date.now();
+
+// ── Helpers ─────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const ts = () => new Date().toLocaleTimeString('en-GB', { hour12: false });
+
+function log(msg, cls='') {
+  const d = document.createElement('div');
+  d.className = 'le ' + cls;
+  d.innerHTML = `<span class="lts">[${ts()}]</span> ${msg}`;
+  $('logWrap').appendChild(d);
+  $('logWrap').scrollTop = 99999;
+}
+
+function stat(id, val, cls='') {
+  const el = $(id);
+  if (!el) return;
+  el.textContent = val;
+  el.className = 'sv ' + (cls || '');
+}
+
+function setPhase(name, desc) {
+  $('phaseName').textContent = name;
+  $('phaseDesc').textContent = desc;
+  $('phaseChip').textContent = name;
+}
+
+// ── LED control ─────────────────────────────────────────────────────────
+function setGreen(on) {
+  $('sideGreen').className = 'led-bulb lb-g' + (on ? ' on' : '');
+  const b = $('svgGreenBody'), d = $('svgGreenDome');
+  if (!b) return;
+  if (on) {
+    b.setAttribute('fill', '#22c55e'); b.setAttribute('stroke', '#4ade80');
+    d.setAttribute('fill', '#22c55e'); d.setAttribute('stroke', '#4ade80');
+    b.setAttribute('filter', 'url(#fg)'); d.setAttribute('filter', 'url(#fg)');
+  } else {
+    b.setAttribute('fill', '#0d2a0d'); b.setAttribute('stroke', '#1a5a1a');
+    d.setAttribute('fill', '#0d2a0d'); d.setAttribute('stroke', '#1a5a1a');
+    b.removeAttribute('filter'); d.removeAttribute('filter');
+  }
+}
+
+function setYellow(on) {
+  $('sideYellow').className = 'led-bulb lb-y' + (on ? ' on' : '');
+  const b = $('svgYellowBody'), d = $('svgYellowDome');
+  if (!b) return;
+  if (on) {
+    b.setAttribute('fill', '#eab308'); b.setAttribute('stroke', '#fde047');
+    d.setAttribute('fill', '#eab308'); d.setAttribute('stroke', '#fde047');
+    b.setAttribute('filter', 'url(#fy)'); d.setAttribute('filter', 'url(#fy)');
+  } else {
+    b.setAttribute('fill', '#2a1f00'); b.setAttribute('stroke', '#5a4a00');
+    d.setAttribute('fill', '#2a1f00'); d.setAttribute('stroke', '#5a4a00');
+    b.removeAttribute('filter'); d.removeAttribute('filter');
+  }
+}
+
+function setRed(on) {
+  $('sideRed').className = 'led-bulb lb-r' + (on ? ' on' : '');
+  const b = $('svgRedBody'), d = $('svgRedDome');
+  if (!b) return;
+  if (on) {
+    b.setAttribute('fill', '#ef4444'); b.setAttribute('stroke', '#f87171');
+    d.setAttribute('fill', '#ef4444'); d.setAttribute('stroke', '#f87171');
+    b.setAttribute('filter', 'url(#fr)'); d.setAttribute('filter', 'url(#fr)');
+  } else {
+    b.setAttribute('fill', '#2a0a0a'); b.setAttribute('stroke', '#5a1a1a');
+    d.setAttribute('fill', '#2a0a0a'); d.setAttribute('stroke', '#5a1a1a');
+    b.removeAttribute('filter'); d.removeAttribute('filter');
+  }
+}
+
+// ── Yellow 1Hz blink ────────────────────────────────────────────────────
+function startYellowBlink() {
+  stopYellowBlink();
+  let s = false;
+  yellowBlink = setInterval(() => { s = !s; setYellow(s); }, 500);
+}
+
+function stopYellowBlink() {
+  if (yellowBlink) { clearInterval(yellowBlink); yellowBlink = null; }
+  setYellow(false);
+}
+
+// ── LIDAR animation ─────────────────────────────────────────────────────
+function startLidar() {
+  const dot = $('lidarLaser'), ray = $('laserRay');
+  lidarTimer = setInterval(() => {
+    const d = (420 + Math.random() * 1100).toFixed(0);
+    stat('stDP', d + 'mm', 'info');
+    dot.setAttribute('fill', '#8800ff');
+    dot.setAttribute('filter', 'url(#fa)');
+    if (ray) { ray.setAttribute('opacity', '0.55'); ray.setAttribute('stroke', '#9900ff'); }
+    setTimeout(() => {
+      dot.setAttribute('fill', '#330066');
+      dot.removeAttribute('filter');
+      if (ray) { ray.setAttribute('opacity', '0.12'); ray.setAttribute('stroke', '#6600cc'); }
+    }, 160);
+  }, 850);
+}
+
+function stopLidar() {
+  if (lidarTimer) { clearInterval(lidarTimer); lidarTimer = null; }
+  stat('stDP', '—');
+}
+
+// ── Ethernet LED flicker ─────────────────────────────────────────────────
+function startEth() {
+  ethTimer = setInterval(() => {
+    if (Math.random() > 0.45) {
+      $('ethG').setAttribute('fill', '#22c55e');
+      setTimeout(() => $('ethG').setAttribute('fill', '#14532d'), 110);
+    }
+    if (Math.random() > 0.65) {
+      $('ethY').setAttribute('fill', '#eab308');
+      setTimeout(() => $('ethY').setAttribute('fill', '#713f12'), 90);
+    }
+  }, 700);
+}
+
+function stopEth() {
+  if (ethTimer) { clearInterval(ethTimer); ethTimer = null; }
+  $('ethG').setAttribute('fill', '#14532d');
+  $('ethY').setAttribute('fill', '#713f12');
+}
+
+// ── Data pulse animation ─────────────────────────────────────────────────
+const I2C_PATH   = [{x:202,y:370},{x:148,y:370},{x:148,y:225},{x:352,y:225}];
+const CSI_PATH   = [{x:375,y:282},{x:375,y:218},{x:545,y:218},{x:545,y:220}];
+const ALERT_PATH = [{x:382,y:360},{x:562,y:360},{x:635,y:400}];
+
+function lerp(a,b,t){ return {x:a.x+(b.x-a.x)*t, y:a.y+(b.y-a.y)*t}; }
+
+function pathPt(p, progress){
+  const total = p.length - 1;
+  const seg = Math.min(Math.floor(progress * total), total - 1);
+  const st = (progress * total) - seg;
+  return lerp(p[seg], p[seg+1], st);
+}
+
+function startPulse(id, path, color){
+  stopPulse(id);
+  let t = Math.random();
+  const el = $(id);
+  el.setAttribute('fill', color);
+  function step(){
+    t = (t + 0.006) % 1;
+    const pt = pathPt(path, t);
+    el.setAttribute('cx', pt.x);
+    el.setAttribute('cy', pt.y);
+    el.setAttribute('opacity', '0.9');
+    pulseRAF[id] = requestAnimationFrame(step);
+  }
+  step();
+}
+
+function stopPulse(id){
+  if (pulseRAF[id]) cancelAnimationFrame(pulseRAF[id]);
+  const el = $(id);
+  if (el) el.setAttribute('opacity', '0');
+}
+
+// ── Canvas Camera Simulation ──────────────────────────────────────────────
+function drawCameraFrame() {
+  const canvas = $('camCanvas');
+  if (!canvas || !SIM) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+
+  // Background room simulation with scan grid
+  ctx.fillStyle = '#060a14';
+  ctx.fillRect(0, 0, w, h);
+
+  // Digital noise grid
+  ctx.strokeStyle = 'rgba(30, 45, 75, 0.25)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < w; x += 16) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+  }
+  for (let y = 0; y < h; y += 16) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+
+  // Scanline animation
+  frameCount++;
+  const scanY = (frameCount * 2) % h;
+  ctx.strokeStyle = 'rgba(59, 130, 246, 0.35)';
+  ctx.beginPath(); ctx.moveTo(0, scanY); ctx.lineTo(w, scanY); ctx.stroke();
+
+  // Draw Face if active
+  if (camState.showFace) {
+    const isKnown = camState.known;
+    const boxColor = isKnown ? '#22c55e' : '#ef4444';
+    const textColor = isKnown ? '#86efac' : '#fca5a5';
+
+    // Face coordinates
+    const fx = w / 2, fy = h / 2 - 5, radius = 26;
+
+    // Outer aura
+    ctx.save();
+    ctx.fillStyle = isKnown ? 'rgba(34, 197, 94, 0.12)' : 'rgba(239, 68, 68, 0.18)';
+    ctx.beginPath(); ctx.arc(fx, fy, radius + 8, 0, Math.PI * 2); ctx.fill();
+
+    // Head outline
+    ctx.strokeStyle = boxColor;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(fx, fy - 2, radius, 0, Math.PI * 2); ctx.stroke();
+
+    // Facial landmark points
+    ctx.fillStyle = boxColor;
+    ctx.fillRect(fx - 10, fy - 6, 3, 3); // Left eye
+    ctx.fillRect(fx + 7, fy - 6, 3, 3);  // Right eye
+    ctx.fillRect(fx - 1, fy, 2, 4);      // Nose bridge
+    ctx.beginPath(); ctx.arc(fx, fy + 10, 8, 0.1 * Math.PI, 0.9 * Math.PI); ctx.stroke(); // Mouth
+
+    // Mesh connecting lines
+    ctx.strokeStyle = isKnown ? 'rgba(34,197,94,0.3)' : 'rgba(239,68,68,0.4)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(fx - 10, fy - 6); ctx.lineTo(fx + 7, fy - 6);
+    ctx.lineTo(fx - 1, fy); ctx.closePath();
+    ctx.stroke();
+
+    // Bounding Box
+    const bw = 70, bh = 80;
+    const bx = fx - bw / 2, by = fy - bh / 2 - 4;
+    ctx.strokeStyle = boxColor;
+    ctx.lineWidth = 2;
+
+    // Corner reticles
+    const len = 10;
+    ctx.beginPath();
+    // Top-left
+    ctx.moveTo(bx, by + len); ctx.lineTo(bx, by); ctx.lineTo(bx + len, by);
+    // Top-right
+    ctx.moveTo(bx + bw - len, by); ctx.lineTo(bx + bw, by); ctx.lineTo(bx + bw, by + len);
+    // Bottom-left
+    ctx.moveTo(bx, by + bh - len); ctx.lineTo(bx, by + bh); ctx.lineTo(bx + len, by + bh);
+    // Bottom-right
+    ctx.moveTo(bx + bw - len, by + bh); ctx.lineTo(bx + bw, by + bh); ctx.lineTo(bx + bw, by + bh - len);
+    ctx.stroke();
+
+    // Text Label overlay
+    ctx.fillStyle = isKnown ? '#092b15' : '#3d0a0a';
+    ctx.fillRect(bx, by - 16, bw + 24, 14);
+    ctx.strokeStyle = boxColor;
+    ctx.strokeRect(bx, by - 16, bw + 24, 14);
+
+    ctx.fillStyle = textColor;
+    ctx.font = '8px "JetBrains Mono", monospace';
+    if (isKnown) {
+      ctx.fillText('SAMARJIT (98.4%)', bx + 3, by - 5);
+    } else {
+      ctx.fillText('INTRUDER (ALERT)', bx + 3, by - 5);
+    }
+    ctx.restore();
+  } else {
+    // Crosshair target in idle state
+    ctx.strokeStyle = 'rgba(71, 85, 105, 0.4)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(w / 2, h / 2, 18, 0, Math.PI * 2);
+    ctx.moveTo(w / 2 - 24, h / 2); ctx.lineTo(w / 2 + 24, h / 2);
+    ctx.moveTo(w / 2, h / 2 - 24); ctx.lineTo(w / 2, h / 2 + 24);
+    ctx.stroke();
+
+    ctx.fillStyle = '#475569';
+    ctx.font = '8px "JetBrains Mono", monospace';
+    ctx.fillText('TARGETING ZONE ACTIVE', w / 2 - 48, h / 2 + 36);
+  }
+
+  // FPS calculation & update
+  fpsCount++;
+  const now = Date.now();
+  if (now - lastFpsTime >= 1000) {
+    const calcFps = Math.round((fpsCount * 1000) / (now - lastFpsTime));
+    $('camFps').textContent = calcFps + ' fps';
+    stat('stFPS', calcFps + ' FPS', 'ok');
+    fpsCount = 0;
+    lastFpsTime = now;
+  }
+
+  $('camTs').textContent = ts();
+  camLoopId = requestAnimationFrame(drawCameraFrame);
+}
+
+function startCamera() {
+  $('camIdle').style.display = 'none';
+  $('camCanvas').style.display = 'block';
+  $('camRec').style.display = 'flex';
+  camLoopId = requestAnimationFrame(drawCameraFrame);
+}
+
+function stopCamera() {
+  if (camLoopId) cancelAnimationFrame(camLoopId);
+  $('camIdle').style.display = 'flex';
+  $('camCanvas').style.display = 'none';
+  $('camRec').style.display = 'none';
+  $('camFps').textContent = '— fps';
+  stat('stFPS', '—');
+}
+
+// ── Simulation Start / Stop ────────────────────────────────────────────────
+function toggleSim() {
+  const btn = $('runBtn');
+  if (!SIM) {
+    // START SIMULATION
+    SIM = true;
+    btn.textContent = '⏹ Stop';
+    btn.className = 'run-btn running';
+    log('==========================================', 'dim');
+    log('Power rail 5V 3A active. Booting Raspberry Pi OS...', 'info');
+
+    $('psuLed').setAttribute('fill', '#22c55e');
+    stat('stOS', 'BOOTING...', 'warn');
+
+    setTimeout(() => {
+      log('Linux kernel 5.15.0-v8+ arm64 initialized.', 'dim');
+      log('GPIO pins allocated: GPIO17 (Green), GPIO23 (Yellow), GPIO27 (Red)', 'info');
+      setGreen(true);
+      stat('stOS', 'RUNNING', 'ok');
+      stat('stCam', 'INIT', 'warn');
+    }, 600);
+
+    setTimeout(() => {
+      log('I2C bus 1 detected: VL53L0X TOF LIDAR sensor at 0x29.', 'info');
+      startLidar();
+      stat('stLID', 'ONLINE', 'ok');
+      startPulse('pI2C', I2C_PATH, '#f97316');
+    }, 1200);
+
+    setTimeout(() => {
+      log('CSI-2 interface linked: Sony IMX219 (Pi Camera v2 8MP) active.', 'info');
+      startCamera();
+      stat('stCam', 'ACTIVE', 'ok');
+      startPulse('pCSI', CSI_PATH, '#a855f7');
+    }, 1800);
+
+    setTimeout(() => {
+      log('Wi-Fi connected to "Home_IoT_Net" (192.168.1.104).', 'info');
+      log('MQTT Broker connected at mqtt.thingspeak.com:1883', 'ok');
+      stat('stWF', '192.168.1.104', 'ok');
+      stat('stMQ', 'CONNECTED', 'ok');
+      $('cloudDot').setAttribute('fill', '#22c55e');
+      startEth();
+    }, 2400);
+
+    setTimeout(() => {
+      log('Loading OpenCV MOG2 Subtractor & TFLite MobileNet Face Net model...', 'info');
+      stat('stCV', 'MOG2 READY', 'ok');
+      stat('stTF', 'MOBILE_NET', 'ok');
+      stat('stMOG', 'ACTIVE', 'ok');
+      setPhase('ARMED & MONITORING', 'System active. Standing by for human detection in LIDAR zone.');
+      log('>>> SYSTEM ARMED. Monitoring laser distance & camera field.', 'ok');
+      $('btnKnown').disabled = false;
+      $('btnUnknown').disabled = false;
+    }, 3000);
+
+  } else {
+    // STOP SIMULATION
+    SIM = false;
+    SCANNING = false;
+    btn.textContent = '▶ Run';
+    btn.className = 'run-btn';
+
+    stopCamera();
+    stopLidar();
+    stopEth();
+    stopYellowBlink();
+    stopPulse('pI2C');
+    stopPulse('pCSI');
+    stopPulse('pAlert');
+
+    setGreen(false);
+    setYellow(false);
+    setRed(false);
+
+    $('psuLed').setAttribute('fill', '#333');
+    $('cloudDot').setAttribute('fill', '#0d2a3a');
+    $('cloudAlert').setAttribute('opacity', '0');
+
+    stat('stOS', 'IDLE');
+    stat('stCam', 'OFF');
+    stat('stLID', '—');
+    stat('stWF', 'DOWN');
+    stat('stCV', 'OFF');
+    stat('stTF', 'OFF');
+    stat('stMQ', 'DISC');
+    stat('stMOG', '—');
+
+    $('btnKnown').disabled = true;
+    $('btnUnknown').disabled = true;
+
+    setPhase('IDLE', 'System stopped. Click Run to re-arm.');
+    log('System shutdown complete. All GPIO pins set to LOW.', 'warn');
+  }
+}
+
+// ── Trigger Scan Simulation (Known vs Unknown) ────────────────────────────
+function triggerScan(isKnown) {
+  if (!SIM || SCANNING) return;
+  SCANNING = true;
+  camState = { showFace: true, known: isKnown };
+
+  if (isKnown) {
+    // AUTHORIZED USER SCAN
+    setPhase('FACE RECOGNITION', 'Target in zone. Extracting 128-d embeddings via MobileNet TFLite...');
+    log('LIDAR distance trigger: Target at 780mm. Frame captured.', 'warn');
+    log('OpenCV MOG2: Human motion bounding box localized.', 'info');
+    startYellowBlink();
+
+    setTimeout(() => {
+      log('[TFLite] Face embedding computed (128 floats). Matching against local database...', 'info');
+    }, 600);
+
+    setTimeout(() => {
+      stopYellowBlink();
+      setGreen(true);
+      setRed(false);
+      log('✅ MATCH CONFIRMED: Samarjit Halder (Euclidean distance: 0.34 < 0.60 threshold).', 'ok');
+      log('🔓 Access GRANTED. GPIO17 (Green LED) HIGH.', 'ok');
+      log('[MQTT] Published payload to topic "home/security/access": {"user":"Samarjit","status":"AUTHORIZED"}', 'info');
+
+      setPhase('ACCESS GRANTED', 'Authorized face recognized: Samarjit Halder. Door unlocked.');
+      startPulse('pAlert', ALERT_PATH, '#22c55e');
+    }, 1400);
+
+    setTimeout(() => {
+      camState.showFace = false;
+      stopPulse('pAlert');
+      setPhase('ARMED & MONITORING', 'System active. Standing by for human detection in LIDAR zone.');
+      log('Resetting scanner to standby mode.', 'dim');
+      SCANNING = false;
+    }, 4200);
+
+  } else {
+    // INTRUDER / UNKNOWN SCAN
+    setPhase('INTRUDER ALERT', 'UNAUTHORIZED INDIVIDUAL DETECTED! High-priority alarm triggered.');
+    log('LIDAR distance trigger: Motion at 620mm. High velocity vector!', 'err');
+    log('OpenCV MOG2: Motion blob confirmed. Running facial recognition...', 'warn');
+    startYellowBlink();
+
+    setTimeout(() => {
+      log('[TFLite] Face embedding distance: 0.88 > 0.60 threshold. NO MATCH IN DATABASE!', 'err');
+    }, 600);
+
+    setTimeout(() => {
+      stopYellowBlink();
+      setGreen(false);
+      setRed(true);
+      $('mainSim').classList.add('alert-flash');
+      setTimeout(() => $('mainSim').classList.remove('alert-flash'), 700);
+
+      $('cloudAlert').setAttribute('opacity', '1');
+      log('🚨 ALARM: INTRUDER DETECTED! GPIO27 (Red LED) HIGH.', 'err');
+      log('📱 Twilio API trigger -> SMS alert dispatched to owner (+91 9830XXXXXX).', 'err');
+      log('☁ Cloud upload -> Snapshot saved to Firebase Storage bucket.', 'info');
+      log('[MQTT] Alert broadcast to "home/security/alarm": {"status":"ALARM_HIGH"}', 'err');
+
+      startPulse('pAlert', ALERT_PATH, '#ef4444');
+    }, 1400);
+
+    setTimeout(() => {
+      camState.showFace = false;
+      setRed(false);
+      setGreen(true);
+      $('cloudAlert').setAttribute('opacity', '0');
+      stopPulse('pAlert');
+      setPhase('ARMED & MONITORING', 'System active. Standing by for human detection in LIDAR zone.');
+      log('Alarm state cleared. Returning to armed standby.', 'dim');
+      SCANNING = false;
+    }, 4800);
+  }
+}
+
+// ── Show Component Info ──────────────────────────────────────────────────
+function showInfo(comp) {
+  const bar = $('infoBar');
+  switch (comp) {
+    case 'rpi':
+      bar.innerHTML = '<b>Raspberry Pi 4 Model B</b>: Broadcom BCM2711 quad-core Cortex-A72 @ 1.5GHz, 4GB LPDDR4. <span class="pb pb-g">GPIO17 → Green</span> <span class="pb pb-y">GPIO23 → Yellow</span> <span class="pb pb-r">GPIO27 → Red</span> <span class="pb pb-o">GPIO2/3 → I2C SDA/SCL</span>';
+      break;
+    case 'lidar':
+      bar.innerHTML = '<b>VL53L0X TOF LIDAR</b>: Time-of-Flight distance sensor using 940nm VCSEL laser. <span class="pb pb-o">I2C Addr: 0x29</span> <span class="pb pb-b">VCC: 3.3V</span> <span class="pb pb-k">Range: 30mm - 2000mm</span>';
+      break;
+    case 'cam':
+      bar.innerHTML = '<b>Raspberry Pi Camera Module v2</b>: Sony IMX219 8-megapixel sensor. Connected via 15-pin ribbon cable to CSI-2 dedicated camera port at 1080p30 / 720p60 fps.';
+      break;
+    case 'bb':
+      bar.innerHTML = '<b>Breadboard Circuit</b>: 400 tie-point breadboard hosting 3 status indicator LEDs (Green/Yellow/Red) wired with 220Ω current-limiting resistors connected to Raspberry Pi GPIO header.';
+      break;
+    case 'psu':
+      bar.innerHTML = '<b>Power Supply Unit</b>: 5V 3A DC regulated power source via USB-C terminal to handle Raspberry Pi 4 CPU burst loads & peripherals safely without low-voltage throttle.';
+      break;
+    case 'cloud':
+      bar.innerHTML = '<b>IoT Cloud & Alert System</b>: Integrated Wi-Fi node communicating via MQTT protocol with ThingSpeak IoT platform, Firebase Realtime Database, and Twilio SMS notification API for instant remote intrusion alerts.';
+      break;
+    default:
+      bar.innerHTML = 'Click any component on the circuit to see its <b>pin connections</b> and wiring details.';
+  }
+}
+</script>
+</body>
+</html>

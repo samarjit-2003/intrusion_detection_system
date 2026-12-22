@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+.venv/
+.venv_new/
+venv/
+myenv/
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite3
+known_faces/
+datasets/
+dataset/
+attendance_records/
+face_recognition/
